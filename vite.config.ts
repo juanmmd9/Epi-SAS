@@ -1,6 +1,11 @@
+import type { ClientRequest, RequestOptions } from "node:http";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import https from "node:https";
+
+type AgenteConCola = https.Agent & {
+  addRequest: (req: ClientRequest, options: RequestOptions) => void;
+};
 
 const agenteHttp1 = new https.Agent({
   // Reutiliza la conexión mientras se cargan varias pantallas seguidas.
@@ -13,8 +18,9 @@ const agenteHttp1 = new https.Agent({
   ALPNProtocols: ["http/1.1"],
 });
 
-const agregar = agenteHttp1.addRequest.bind(agenteHttp1);
-agenteHttp1.addRequest = (req, options) => {
+const agenteConCola = agenteHttp1 as AgenteConCola;
+const agregar = agenteConCola.addRequest.bind(agenteConCola);
+agenteConCola.addRequest = (req, options) => {
   req.on("socket", (socket) => {
     socket.setTimeout(0);
   });
