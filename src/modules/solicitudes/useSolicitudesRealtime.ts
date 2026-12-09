@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { quitarCanalRealtime, suscribirPostgresChanges } from "../../lib/supabaseRealtime";
-import { listarCorrectivo } from "../correctivo/correctivoService";
+import {
+  listarCorrectivoRecientesParaAlerta,
+  listarIdsCorrectivo,
+} from "../correctivo/correctivoService";
 import type { RegistroCorrectivo } from "../correctivo/types";
 import {
   crearAlertaDesdeRegistro,
@@ -31,7 +34,7 @@ interface OpcionesRealtime {
   soloPersonalId?: string | null;
 }
 
-const INTERVALO_SONDEO_MS = 8_000;
+const INTERVALO_SONDEO_MS = 90_000;
 
 export function useSolicitudesRealtime({
   areaFiltro,
@@ -70,10 +73,10 @@ export function useSolicitudesRealtime({
     if (!habilitado || modo !== "solo-alertas") return;
     let cancelado = false;
     listoParaAlertar.current = false;
-    void listarCorrectivo()
-      .then((regs) => {
+    void listarIdsCorrectivo()
+      .then((ids) => {
         if (cancelado) return;
-        for (const r of regs) conocidos.current.add(r.id);
+        for (const id of ids) conocidos.current.add(id);
         listoParaAlertar.current = true;
       })
       .catch(() => {
@@ -157,7 +160,7 @@ export function useSolicitudesRealtime({
     if (sondeoEnCurso.current) return;
     sondeoEnCurso.current = true;
     try {
-      const regs = await listarCorrectivo();
+      const regs = await listarCorrectivoRecientesParaAlerta();
       for (const registro of regs) {
         await procesarNueva(registro);
       }

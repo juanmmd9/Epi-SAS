@@ -32,42 +32,58 @@ const supabaseUrl = enNavegadorDeDesarrollo
   ? `${window.location.origin}/sb`
   : urlRemoto;
 
-/** Evita peticiones colgadas indefinidas cuando Auth/REST van lentos o unhealthy. */
-const TIMEOUT_FETCH_MS = 15_000;
-const CODIGOS_REINTENTO = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
+/** Tope para no dejar una consulta colgada. PostgREST ya reintenta los 503. */
+const TIMEOUT_FETCH_MS = 20_000;
+
+function urlDe(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
 
 async function fetchUnaVez(
   input: RequestInfo | URL,
   init?: RequestInit,
+  timeoutMs = TIMEOUT_FETCH_MS,
 ): Promise<Response> {
+  if (init?.signal?.aborted) {
+    throw new DOMException("La carga se canceló.", "AbortError");
+  }
   const ctrl = new AbortController();
   const externo = init?.signal;
-  if (externo) {
-    if (externo.aborted) ctrl.abort();
-    else externo.addEventListener("abort", () => ctrl.abort(), { once: true });
-  }
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FETCH_MS);
+  const alAbortarExterno = () => {
+    ctrl.abort(externo?.reason ?? new DOMException("La carga se canceló.", "AbortError"));
+  };
+  externo?.addEventListener("abort", alAbortarExterno, { once: true });
+  const timer = setTimeout(() => {
+    // AbortError: PostgREST no vuelve a lanzar la misma consulta tres veces.
+    ctrl.abort(new DOMException("Supabase no respondió a tiempo.", "AbortError"));
+  }, timeoutMs);
   try {
     return await fetch(input, { ...init, signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
+    externo?.removeEventListener("abort", alAbortarExterno);
   }
 }
 
-/** Un reintento corto ante fallos de Cloudflare / origen (520, 521, 503…). */
+/**
+ * Una sola ida a Supabase. Reintentar aquí duplicaba los reintentos de
+ * PostgREST y cada pantalla esperaba varios viajes seguidos.
+ * Solo el inicio de sesión se reintenta una vez si se corta la red.
+ */
 async function fetchConTimeout(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
+  const esAuth = urlDe(input).includes("/auth/v1/");
+  const timeoutMs = esAuth ? 25_000 : TIMEOUT_FETCH_MS;
   try {
-    const res = await fetchUnaVez(input, init);
-    if (!CODIGOS_REINTENTO.has(res.status)) return res;
-    await new Promise((r) => setTimeout(r, 700));
-    return fetchUnaVez(input, init);
+    return await fetchUnaVez(input, init, timeoutMs);
   } catch (e) {
-    if (init?.signal?.aborted) throw e;
-    await new Promise((r) => setTimeout(r, 700));
-    return fetchUnaVez(input, init);
+    if (!esAuth || init?.signal?.aborted) throw e;
+    if (e instanceof DOMException && e.message.includes("no respondió")) throw e;
+    return fetchUnaVez(input, init, timeoutMs);
   }
 }
 
@@ -79,7 +95,7 @@ export function mensajeErrorSupabase(error: unknown, accion = "completar la oper
       : typeof error === "string"
         ? error
         : String(error ?? "");
-  if (/520|521|522|523|524|502|503|504|Cloudflare|upstream|Failed to fetch|AbortError|aborted/i.test(raw)) {
+  if (/520|521|522|523|524|502|503|504|Cloudflare|upstream|Failed to fetch|AbortError|TimeoutError|aborted|no respondió/i.test(raw)) {
     return `Supabase no respondió a tiempo (${accion}). Espera unos segundos y vuelve a intentar.`;
   }
   return raw || `No se pudo ${accion}.`;

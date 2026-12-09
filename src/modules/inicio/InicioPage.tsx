@@ -7,7 +7,7 @@ import { areaUsuario } from "../../lib/usuarioArea";
 import { quitarCanalRealtime, suscribirPostgresChanges } from "../../lib/supabaseRealtime";
 import { useAuth } from "../auth/AuthContext";
 import { listarUsuariosPortal } from "../auth/usuariosService";
-import { listarCorrectivo } from "../correctivo/correctivoService";
+import { listarCorrectivoPorIds } from "../correctivo/correctivoService";
 import type { RegistroCorrectivo } from "../correctivo/types";
 import { listarExcepciones } from "../cronograma/cronogramaService";
 import type { ExcepcionCronograma } from "../cronograma/types";
@@ -74,10 +74,8 @@ function InicioPage() {
   const cargarMisSolicitudes = useCallback(async (personalId: string) => {
     const hay = await existeTablaAsignacionesCorrectivo().catch(() => false);
     if (!hay) return [] as RegistroCorrectivo[];
-    const [regs, asigs] = await Promise.all([
-      listarCorrectivo(),
-      listarAsignacionesPorPersonal(personalId),
-    ]);
+    const asigs = await listarAsignacionesPorPersonal(personalId);
+    const regs = await listarCorrectivoPorIds(asigs.map((a) => a.correctivo_id));
     const ids = new Set(asigs.map((a) => a.correctivo_id));
     return regs.filter((r) => ids.has(r.id) && solicitudAbierta(r));
   }, []);
@@ -188,8 +186,9 @@ function InicioPage() {
     }
     document.addEventListener("visibilitychange", alVolver);
     const poll = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
       void refrescarMisSolicitudesSilencioso();
-    }, 12_000);
+    }, 60_000);
 
     return () => {
       quitarCanalRealtime(canal);

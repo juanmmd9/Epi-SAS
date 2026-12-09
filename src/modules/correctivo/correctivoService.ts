@@ -26,6 +26,68 @@ export async function listarCorrectivo(): Promise<RegistroCorrectivo[]> {
   return ordenarRegistrosCorrectivo((data ?? []) as RegistroCorrectivo[]);
 }
 
+/** Solo las solicitudes que el operario tiene asignadas (el inicio las pide seguido). */
+export async function listarCorrectivoPorIds(ids: string[]): Promise<RegistroCorrectivo[]> {
+  const unicos = [...new Set(ids.filter(Boolean))];
+  if (unicos.length === 0) return [];
+  const acumulado: RegistroCorrectivo[] = [];
+  for (let i = 0; i < unicos.length; i += 80) {
+    const lote = unicos.slice(i, i + 80);
+    const { data, error } = await supabase.from(TABLA).select("*").in("id", lote);
+    if (error) throw new Error(error.message);
+    acumulado.push(...((data ?? []) as RegistroCorrectivo[]));
+  }
+  return ordenarRegistrosCorrectivo(acumulado);
+}
+
+/** Id, área y si sigue abierta. Sirve para el número del menú, sin bajar el texto. */
+export async function listarCorrectivoAbiertosResumen(): Promise<{ id: string; area: string }[]> {
+  const { data, error } = await supabase
+    .from(TABLA)
+    .select("id,area,fechaCierre:datos->>fechaCierre");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; area: string; fechaCierre: string | null }[])
+    .filter((fila) => !String(fila.fechaCierre ?? "").trim())
+    .map((fila) => ({ id: fila.id, area: fila.area }));
+}
+
+/** Ids de todas las solicitudes, para no volver a avisar las que ya existen. */
+export async function listarIdsCorrectivo(): Promise<string[]> {
+  const { data, error } = await supabase.from(TABLA).select("id");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string }[]).map((fila) => fila.id);
+}
+
+/**
+ * Las últimas solicitudes, solo con los campos del aviso.
+ * El sondeo de respaldo no vuelve a bajar descripciones ni soluciones.
+ */
+export async function listarCorrectivoRecientesParaAlerta(
+  limite = 40,
+): Promise<RegistroCorrectivo[]> {
+  const { data, error } = await supabase
+    .from(TABLA)
+    .select(
+      "id,personal_id,area,fecha,creado_en,fechaCierre:datos->>fechaCierre,maquina:datos->>maquinaEquipoLocacion,solicitante:datos->>nombreSolicitante,numero:datos->>numeroSolicitud",
+    )
+    .order("creado_en", { ascending: false })
+    .limit(limite);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((fila) => ({
+    id: String(fila.id),
+    personal_id: (fila.personal_id as string | null) ?? null,
+    area: String(fila.area ?? ""),
+    fecha: String(fila.fecha ?? ""),
+    creado_en: String(fila.creado_en ?? ""),
+    datos: {
+      fechaCierre: String(fila.fechaCierre ?? ""),
+      maquinaEquipoLocacion: String(fila.maquina ?? ""),
+      nombreSolicitante: String(fila.solicitante ?? ""),
+      numeroSolicitud: Number(fila.numero) || 0,
+    } as RegistroCorrectivo["datos"],
+  }));
+}
+
 export async function crearCorrectivo(input: CorrectivoInput): Promise<RegistroCorrectivo> {
   const { personal_id, ...resto } = input;
   const payload: Record<string, unknown> = { ...resto };

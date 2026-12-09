@@ -1,12 +1,6 @@
 const ID_FORMATO = "mtre045-formato-impresion";
 
-/** Imprime el formato HTML tal como se ve en pantalla (igual al PDF oficial). */
-export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
-  const nodo = document.getElementById(idFormato);
-  if (!nodo) {
-    throw new Error("No se encontró la vista previa del formato para imprimir.");
-  }
-
+function imprimirEnLaMismaVentana(): void {
   const limpiar = () => {
     document.body.classList.remove("imprimiendo-formato");
     window.removeEventListener("afterprint", limpiar);
@@ -14,9 +8,87 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
 
   document.body.classList.add("imprimiendo-formato");
   window.addEventListener("afterprint", limpiar);
-  // Fallback si el navegador no dispara afterprint
   window.setTimeout(limpiar, 60_000);
   window.print();
+}
+
+/**
+ * Imprime el formato en una ventana limpia.
+ * Imprimir la app completa deja la hoja en blanco: el menú y el alto de
+ * pantalla se comen el formato MT-RE-045.
+ */
+export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
+  const nodo = document.getElementById(idFormato);
+  if (!nodo) {
+    throw new Error("No se encontró la vista previa del formato para imprimir.");
+  }
+
+  const ventana = window.open("", "_blank", "width=980,height=1200");
+  if (!ventana) {
+    imprimirEnLaMismaVentana();
+    return;
+  }
+
+  const doc = ventana.document;
+  doc.open();
+  doc.write(
+    `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><base href="${document.baseURI}"><title>MT-RE-045</title></head><body></body></html>`,
+  );
+  doc.close();
+
+  document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => {
+    doc.head.appendChild(el.cloneNode(true));
+  });
+
+  const extra = doc.createElement("style");
+  const idSeguro = idFormato.replace(/[^a-zA-Z0-9_-]/g, "");
+  extra.textContent = `
+    @page { size: letter portrait; margin: 10mm; }
+    html, body { margin: 0; padding: 8mm; background: #fff !important; color: #111 !important; }
+    #${idSeguro}, #${idSeguro} * { visibility: visible !important; }
+    #${idSeguro} {
+      display: block !important;
+      background: #fff !important;
+      color: #111 !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+  `;
+  doc.head.appendChild(extra);
+
+  if (document.body.classList.contains("imprimiendo-hoja-vida")) {
+    doc.body.classList.add("imprimiendo-hoja-vida");
+  }
+  doc.body.classList.add("imprimiendo-formato");
+  doc.title = idFormato === ID_FORMATO ? "MT-RE-045" : document.title;
+  doc.body.appendChild(nodo.cloneNode(true));
+
+  let yaImprimio = false;
+  const lanzar = () => {
+    if (yaImprimio) return;
+    yaImprimio = true;
+    ventana.focus();
+    ventana.print();
+  };
+  ventana.addEventListener("afterprint", () => {
+    ventana.close();
+  });
+
+  const imagenes = Array.from(doc.images).filter((img) => !img.complete);
+  if (imagenes.length === 0) {
+    ventana.setTimeout(lanzar, 300);
+    return;
+  }
+  let pendientes = imagenes.length;
+  const unaLista = () => {
+    pendientes -= 1;
+    if (pendientes <= 0) ventana.setTimeout(lanzar, 150);
+  };
+  imagenes.forEach((img) => {
+    img.addEventListener("load", unaLista);
+    img.addEventListener("error", unaLista);
+  });
+  ventana.setTimeout(lanzar, 1500);
 }
 
 export { ID_FORMATO };

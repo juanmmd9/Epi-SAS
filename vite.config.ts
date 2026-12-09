@@ -3,8 +3,31 @@ import react from "@vitejs/plugin-react";
 import https from "node:https";
 
 const agenteHttp1 = new https.Agent({
+  // Reutiliza la conexión mientras se cargan varias pantallas seguidas.
+  // Si el socket queda quieto, se cierra: el NAT de la red lo mata y
+  // la siguiente petición se quedaba colgada.
   keepAlive: true,
+  keepAliveMsecs: 1_000,
+  maxSockets: 24,
+  maxFreeSockets: 6,
   ALPNProtocols: ["http/1.1"],
+});
+
+const agregar = agenteHttp1.addRequest.bind(agenteHttp1);
+agenteHttp1.addRequest = (req, options) => {
+  req.on("socket", (socket) => {
+    socket.setTimeout(0);
+  });
+  agregar(req, options);
+};
+
+agenteHttp1.on("free", (socket) => {
+  const marcado = socket as import("node:net").Socket & { __cierraOcioso?: boolean };
+  if (!marcado.__cierraOcioso) {
+    marcado.__cierraOcioso = true;
+    marcado.on("timeout", () => marcado.destroy());
+  }
+  marcado.setTimeout(8_000);
 });
 
 // https://vite.dev/config/
@@ -35,6 +58,8 @@ export default defineConfig(({ mode }) => {
               secure: true,
               ws: true,
               agent: agenteHttp1,
+              timeout: 25_000,
+              proxyTimeout: 25_000,
               rewrite: (path) => path.replace(/^\/sb/, ""),
             },
           }

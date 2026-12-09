@@ -13,7 +13,8 @@ export async function obtenerPerfilUsuario(userId: string): Promise<UsuarioPorta
 
   if (error) {
     if (error.code === "PGRST116") return null;
-    throw new Error(error.message);
+    const codigo = error.code ? `${error.code} ` : "";
+    throw new Error(`${codigo}${error.message}`);
   }
 
   if (!data || !data.activo) return null;
@@ -64,6 +65,12 @@ export async function cerrarSesion(): Promise<void> {
 export async function existeTablaUsuarios(): Promise<boolean> {
   const { error } = await supabase.from(TABLA).select("id").limit(1);
   if (!error) return true;
-  if (/usuarios_portal|schema cache|does not exist/i.test(error.message)) return false;
-  throw new Error(error.message);
+  const codigo = error.code ?? "";
+  const msg = error.message ?? "";
+  // Solo la tabla realmente ausente. Un JWT vencido, un permiso o la caché
+  // de PostgREST también mencionan usuarios_portal y no deben tapar el login.
+  if (codigo === "42P01" || /does not exist|relation .* does not exist/i.test(msg)) {
+    return false;
+  }
+  return true;
 }

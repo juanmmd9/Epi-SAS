@@ -28,8 +28,14 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const TIMEOUT_SESION_MS = 8_000;
-const TIMEOUT_PERFIL_MS = 10_000;
+const TIMEOUT_SESION_MS = 20_000;
+
+function esFalloPasajero(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  return /schema cache|PGRST002|503|Failed to fetch|NetworkError|AbortError|aborted|ECONNRESET|fetch failed|no respondió/i.test(
+    msg,
+  );
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -53,42 +59,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const cargarPerfil = useCallback(async (userId: string) => {
-    try {
-      const datos = await withTimeout(
-        obtenerPerfilUsuario(userId),
-        TIMEOUT_PERFIL_MS,
-        "No se pudo cargar el perfil a tiempo",
-      );
-      if (datos) {
-        perfilRef.current = datos;
-        setPerfil(datos);
-        setErrorPerfil(null);
-        return;
-      }
-      // Sin perfil en BD: no borrar el que ya teníamos (evita desmontar formularios).
-      if (perfilRef.current?.id === userId) {
+    let ultimo: Error | null = null;
+    for (let intento = 0; intento < 2; intento += 1) {
+      try {
+        const datos = await obtenerPerfilUsuario(userId);
+        if (datos) {
+          perfilRef.current = datos;
+          setPerfil(datos);
+          setErrorPerfil(null);
+          return;
+        }
+        // Sin perfil en BD: no borrar el que ya teníamos (evita desmontar formularios).
+        if (perfilRef.current?.id === userId) {
+          setErrorPerfil(
+            "No se pudo confirmar tu perfil. Sigue trabajando; si persiste, recarga más tarde.",
+          );
+          return;
+        }
+        perfilRef.current = null;
+        setPerfil(null);
         setErrorPerfil(
-          "No se pudo confirmar tu perfil. Sigue trabajando; si persiste, recarga más tarde.",
+          "Tu usuario no tiene perfil en el portal. Pide al administrador que te asigne un rol.",
         );
         return;
+      } catch (e) {
+        ultimo = e instanceof Error ? e : new Error(String(e));
+        if (!esFalloPasajero(ultimo) || intento === 1) break;
+        setErrorPerfil("La base de datos se está recuperando. Entrando de nuevo…");
+        await new Promise((r) => setTimeout(r, 800));
       }
-      perfilRef.current = null;
-      setPerfil(null);
-      setErrorPerfil(
-        "Tu usuario no tiene perfil en el portal. Pide al administrador que te asigne un rol.",
-      );
-    } catch (e) {
-      // Error de red al volver a la pestaña: conservar perfil actual.
-      if (perfilRef.current?.id === userId) {
-        setErrorPerfil(
-          "Conexión inestable al verificar perfil. Tu sesión sigue activa.",
-        );
-        return;
-      }
-      perfilRef.current = null;
-      setPerfil(null);
-      setErrorPerfil("No se pudo cargar tu perfil: " + (e as Error).message);
     }
+
+    if (perfilRef.current?.id === userId) {
+      setErrorPerfil("Conexión inestable al verificar perfil. Tu sesión sigue activa.");
+      return;
+    }
+    perfilRef.current = null;
+    setPerfil(null);
+    setErrorPerfil(
+      esFalloPasajero(ultimo)
+        ? "Supabase está recuperando la base de datos. El portal vuelve a intentar solo."
+        : "No se pudo cargar tu perfil: " + (ultimo?.message ?? "error desconocido"),
+    );
   }, []);
 
   const recargarPerfil = useCallback(async () => {
@@ -150,13 +162,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // Refresh / rehidratación: actualizar ref interno, cero setState de sesión.
-      if (
-        event === "TOKEN_REFRESHED" ||
-        event === "INITIAL_SESSION" ||
-        event === "USER_UPDATED"
-      ) {
-        if (nuevaSession) sessionRef.current = nuevaSession;
+      // Renovar el JWT no debe re-renderizar formularios abiertos.
+      if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+        if (nuevaSession) {
+          sessionRef.current = nuevaSession;
+          if (!perfilRef.current) {
+            const userId = nuevaSession.user.id;
+            window.setTimeout(() => {
+              void cargarPerfil(userId);
+            }, 0);
+          }
+        }
+        return;
+      }
+
+      // Si getSession se agotó, esta es la única vía para recuperar la sesión
+      // que ya está en el navegador. Ignorarla deja el login en blanco.
+      if (event === "INITIAL_SESSION") {
+        if (nuevaSession?.user.id && sessionRef.current?.user.id !== nuevaSession.user.id) {
+          sessionRef.current = nuevaSession;
+          setSession(nuevaSession);
+          if (!perfilRef.current) {
+            const userId = nuevaSession.user.id;
+            window.setTimeout(() => {
+              void cargarPerfil(userId).finally(() => {
+                if (activo) {
+                  inicioListo.current = true;
+                  setCargando(false);
+                }
+              });
+            }, 0);
+            return;
+          }
+        } else if (nuevaSession) {
+          sessionRef.current = nuevaSession;
+        }
+        if (activo) {
+          inicioListo.current = true;
+          setCargando(false);
+        }
         return;
       }
 

@@ -1,7 +1,12 @@
 .auth-login__aviso-rls {
   max-width: 26rem;
-  margin: 0 auto 1rem;
+  margin: 1rem auto 0;
   width: 100%;
+}
+
+.auth-login--con-aviso {
+  align-content: start;
+  justify-items: center;
 }
 
 .auth-login {

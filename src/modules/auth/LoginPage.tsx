@@ -109,13 +109,7 @@ function LoginPage() {
   const sesionActiva = !cargando && session && perfil;
 
   return (
-    <div className="auth-login">
-      {faltaRls && (
-        <div className="auth-login__aviso-rls">
-          <AvisoSetupAuth />
-        </div>
-      )}
-
+    <div className={faltaRls ? "auth-login auth-login--con-aviso" : "auth-login"}>
       <div className="auth-login__tarjeta">
         <header className="auth-login__marca">
           <BrandLogo className="auth-login__logo" width={240} height={76} />
@@ -215,6 +209,12 @@ function LoginPage() {
 
         </div>
       </div>
+
+      {faltaRls && (
+        <div className="auth-login__aviso-rls">
+          <AvisoSetupAuth />
+        </div>
+      )}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { listarHojas } from "../hojas/hojasService";
 import type { HojaVida } from "../hojas/types";
 import { listarPersonalActivo } from "../personal/personalService";
 import type { Persona } from "../personal/types";
-import { actualizarPreventivo, listarPreventivo } from "../preventivo/preventivoService";
+import { actualizarPreventivo, listarPreventivo, obtenerPreventivo } from "../preventivo/preventivoService";
 import type { RegistroPreventivo } from "../preventivo/types";
 import {
   calcularMapaNumerosReporte,
@@ -106,7 +106,8 @@ function Mtre045Page() {
     setDatos((previos) => ({ ...previos, ...cambios }));
   }, []);
 
-  function cargarDesdePreventivo(registro: RegistroPreventivo) {
+  async function cargarDesdePreventivo(registro: RegistroPreventivo) {
+    registro = (await obtenerPreventivo(registro.id).catch(() => null)) ?? registro;
     const hoja = hojas.find((h) => h.id === registro.hoja_id);
     const numero = numeroReporteDeRegistro(registro, mapaNumerosReporte);
     const fusionado = construirMtre045DesdePreventivo(registro, hoja, personal, {

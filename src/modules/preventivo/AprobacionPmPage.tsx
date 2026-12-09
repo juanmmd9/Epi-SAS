@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { coincideArea } from "../../lib/areas";
+import { mensajeErrorSupabase } from "../../services/supabase";
 import { areaUsuario } from "../../lib/usuarioArea";
 import { useAuth } from "../auth/AuthContext";
 import type { VerificacionAn } from "../formatos/mtre045Types";
@@ -14,6 +15,7 @@ import {
   aprobarPreventivo,
   actualizarPreventivo,
   listarPreventivo,
+  obtenerPreventivo,
   ordenarRegistrosPreventivo,
   rechazarPreventivo,
 } from "./preventivoService";
@@ -54,27 +56,37 @@ function AprobacionPmPage() {
   const cargar = useCallback(async () => {
     setCargando(true);
     setError(null);
-    try {
-      const lista = await listarPreventivo();
-      const ajustados: RegistroPreventivo[] = [];
-      for (const registro of lista) {
-        const datos = datosRehaceFormato(registro);
-        if (!datos) {
-          ajustados.push(registro);
-          continue;
+    let ultimo: unknown = null;
+    for (let intento = 0; intento < 2; intento += 1) {
+      try {
+        const lista = await listarPreventivo();
+        setRegistros(ordenarRegistrosPreventivo(lista));
+        setCargando(false);
+        for (const registro of lista) {
+          if (!datosRehaceFormato(registro)) continue;
+          try {
+            const completo = await obtenerPreventivo(registro.id);
+            if (!completo) continue;
+            const datos = datosRehaceFormato(completo);
+            if (!datos) continue;
+            const actualizado = await actualizarPreventivo(completo.id, { datos });
+            setRegistros((prev) =>
+              ordenarRegistrosPreventivo(prev.map((r) => (r.id === actualizado.id ? actualizado : r))),
+            );
+          } catch {
+            // El arreglo de un formato viejo no debe bloquear la lista.
+          }
         }
-        try {
-          ajustados.push(await actualizarPreventivo(registro.id, { datos }));
-        } catch {
-          ajustados.push({ ...registro, datos });
+        return;
+      } catch (e) {
+        ultimo = e;
+        if (intento < 1) {
+          await new Promise((r) => setTimeout(r, 600));
         }
       }
-      setRegistros(ordenarRegistrosPreventivo(ajustados));
-    } catch (e) {
-      setError("No se pudieron cargar los PM: " + (e as Error).message);
-    } finally {
-      setCargando(false);
     }
+    setError(mensajeErrorSupabase(ultimo, "cargar los PM"));
+    setCargando(false);
   }, []);
 
   useEffect(() => {
@@ -256,7 +268,9 @@ function AprobacionPmPage() {
     }
   }
 
-  function abrirFormato(registro: RegistroPreventivo) {
+  async function abrirFormato(registro: RegistroPreventivo) {
+    const completo = (await obtenerPreventivo(registro.id).catch(() => null)) ?? registro;
+    registro = completo;
     const datos = mtre045ParaImprimir(registro);
     if (!datos) {
       setError("Este registro aún no tiene el formato MT-RE-045 generado.");
@@ -427,8 +441,13 @@ function AprobacionPmPage() {
             <tbody>
               {recientes.map((registro) => {
                 const estado = estadoAprobacionPm(registro);
-                const firmaImg =
+                const firmaGuardada =
                   registro.datos.firmaAprobacion || registro.datos.mtre045?.firmaVerificacion;
+                const firmaImg =
+                  typeof firmaGuardada === "string" && firmaGuardada.startsWith("data:")
+                    ? firmaGuardada
+                    : null;
+                const yaTieneFirma = Boolean(firmaImg || registro.datos.aprobadoEn);
                 return (
                   <tr key={registro.id}>
                     <td>{registro.fecha}</td>
@@ -465,7 +484,7 @@ function AprobacionPmPage() {
                       )}
                     </td>
                     <td className="preventivo__acciones">
-                      {estado === "aprobado" && !firmaImg ? (
+                      {estado === "aprobado" && !yaTieneFirma ? (
                         <button
                           type="button"
                           className="btn btn--primario"

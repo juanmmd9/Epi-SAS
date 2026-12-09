@@ -21,6 +21,7 @@ import {
   actualizarPreventivo,
   crearPreventivo,
   datosEnviarAprobacion,
+  obtenerPreventivo,
   eliminarPreventivo,
   listarPreventivo,
   ordenarRegistrosPreventivo,
@@ -316,7 +317,9 @@ function PreventivoPage() {
     return nombresPersonalEnRegistro(ids, personal, registro.datos.personalNombres);
   }
 
-  function iniciarEdicion(registro: RegistroPreventivo) {
+  async function iniciarEdicion(registro: RegistroPreventivo) {
+    const completo = (await obtenerPreventivo(registro.id).catch(() => null)) ?? registro;
+    registro = completo;
     setEditandoId(registro.id);
     setFechaProgramada(registro.datos.fechaProgramada?.slice(0, 10) || null);
     setCampos({

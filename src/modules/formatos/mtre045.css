@@ -629,7 +629,6 @@
   body.imprimiendo-formato .mas-sheet__backdrop,
   body.imprimiendo-formato .permisos__preview-barra,
   body.imprimiendo-formato .avisos-globales,
-  body.imprimiendo-formato [class*="Aviso"],
   body.imprimiendo-formato .badge-flotante {
     display: none !important;
     visibility: hidden !important;
@@ -645,17 +644,25 @@
   }
 
   body.imprimiendo-formato,
+  body.imprimiendo-formato .layout,
   body.imprimiendo-formato .layout__cuerpo,
   body.imprimiendo-formato .layout__contenido,
   body.imprimiendo-formato .mtre045-page,
   body.imprimiendo-formato .mtre045-panel-preview,
-  body.imprimiendo-formato .mtre045-panel-preview__scroll {
+  body.imprimiendo-formato .mtre045-panel-preview__scroll,
+  body.imprimiendo-formato .mtre045-preview {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    min-height: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     max-height: none !important;
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
+    color: #111 !important;
     border: none !important;
     box-shadow: none !important;
   }
