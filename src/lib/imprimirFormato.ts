@@ -1,10 +1,11 @@
 const ID_FORMATO = "mtre045-formato-impresion";
 
-// Carta menos el margen que Chrome usa con "Predeterminados" y con
-// encabezado y pie activos. Si se mide la hoja completa, las firmas
-// no caben y, como el bloque no se parte, pasan solas a la página 2.
-const ANCHO_IMPRESION_PX = 7.4 * 96;
-const ALTO_IMPRESION_PX = 8.6 * 96;
+// Alto útil de la carta con el encabezado y el pie de Chrome.
+// El formato corto se agranda y el largo se reduce, para que las
+// firmas queden al final de esa misma hoja.
+const ANCHO_IMPRESION_PX = 7.5 * 96;
+const ALTO_IMPRESION_PX = 9.05 * 96;
+const ESCALA_MAX = 1.28;
 
 function ajustarMtre045AUnaHoja(hoja: HTMLElement): void {
   hoja.style.setProperty("zoom", "1", "important");
@@ -12,8 +13,9 @@ function ajustarMtre045AUnaHoja(hoja: HTMLElement): void {
   hoja.style.setProperty("max-width", "none", "important");
   hoja.style.setProperty("height", "auto", "important");
   const alto = hoja.scrollHeight;
-  if (alto <= ALTO_IMPRESION_PX - 8) return;
-  const escala = (ALTO_IMPRESION_PX - 8) / alto;
+  if (alto < 40) return;
+  const escala = Math.min(ESCALA_MAX, (ALTO_IMPRESION_PX - 8) / alto);
+  if (Math.abs(escala - 1) < 0.02) return;
   hoja.style.setProperty("zoom", escala.toFixed(3), "important");
   hoja.style.setProperty("width", `${ANCHO_IMPRESION_PX / escala}px`, "important");
 }
