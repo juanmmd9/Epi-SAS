@@ -42,7 +42,22 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
 
   const extra = doc.createElement("style");
   const idSeguro = idFormato.replace(/[^a-zA-Z0-9_-]/g, "");
-  extra.textContent = `
+  const esMtre045 = idFormato === ID_FORMATO;
+  extra.textContent = esMtre045
+    ? `
+    @page { size: letter portrait; margin: 6mm; }
+    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #111 !important; }
+    #${idSeguro}, #${idSeguro} * { visibility: visible !important; }
+    #${idSeguro} {
+      display: block !important;
+      background: #fff !important;
+      color: #111 !important;
+      max-height: none !important;
+      overflow: visible !important;
+      width: 100% !important;
+    }
+  `
+    : `
     @page { size: letter portrait; margin: 10mm; }
     html, body { margin: 0; padding: 8mm; background: #fff !important; color: #111 !important; }
     #${idSeguro}, #${idSeguro} * { visibility: visible !important; }
@@ -64,9 +79,28 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
   doc.body.appendChild(nodo.cloneNode(true));
 
   let yaImprimio = false;
+  const ajustarAUnaHoja = () => {
+    if (!esMtre045) return;
+    const hoja = doc.getElementById(idSeguro);
+    if (!hoja) return;
+    hoja.style.setProperty("zoom", "1");
+    // Carta menos 6 mm de margen por lado. El ancho se fija al de la hoja
+    // impresa para medir el alto real (el de la ventana engaña el salto de línea).
+    const margen = (12 / 25.4) * 96;
+    const anchoUtil = 8.5 * 96 - margen;
+    const altoUtil = 11 * 96 - margen;
+    hoja.style.width = `${anchoUtil}px`;
+    const alto = hoja.scrollHeight;
+    if (alto > altoUtil - 6) {
+      const escala = Math.max(0.58, (altoUtil - 6) / alto);
+      hoja.style.width = `${anchoUtil / escala}px`;
+      hoja.style.setProperty("zoom", escala.toFixed(3));
+    }
+  };
   const lanzar = () => {
     if (yaImprimio) return;
     yaImprimio = true;
+    ajustarAUnaHoja();
     ventana.focus();
     ventana.print();
   };
