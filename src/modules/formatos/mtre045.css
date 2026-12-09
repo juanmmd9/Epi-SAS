@@ -682,7 +682,7 @@ body.imprimiendo-formato .mtre045-preview__firmas p {
 @media print {
   @page {
     size: letter portrait;
-    margin: 6mm;
+    margin: 12mm 10mm;
   }
 
   body.imprimiendo-formato aside,
@@ -719,8 +719,7 @@ body.imprimiendo-formato .mtre045-preview__firmas p {
   body.imprimiendo-formato .layout__contenido,
   body.imprimiendo-formato .mtre045-page,
   body.imprimiendo-formato .mtre045-panel-preview,
-  body.imprimiendo-formato .mtre045-panel-preview__scroll,
-  body.imprimiendo-formato .mtre045-preview {
+  body.imprimiendo-formato .mtre045-panel-preview__scroll {
     display: block !important;
     position: static !important;
     inset: auto !important;
@@ -738,9 +737,15 @@ body.imprimiendo-formato .mtre045-preview__firmas p {
   }
 
   body.imprimiendo-formato .mtre045-preview {
-    border: none;
+    display: block !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+    border: none !important;
+    box-shadow: none !important;
     max-width: none;
-    width: 100%;
   }
 
   body.imprimiendo-formato .mtre045-preview__tabla th,
@@ -757,11 +762,19 @@ body.imprimiendo-formato .mtre045-preview__firmas p {
 
   /* Evitar filas/bloques partidos y números de lista vacíos en la 2ª página */
   body.imprimiendo-formato .mtre045-preview__cabecera-oficial,
-  body.imprimiendo-formato .mtre045-preview__firmas,
   body.imprimiendo-formato .mtre045-preview__tabla--diagnostico-tipo,
   body.imprimiendo-formato .mtre045-preview__tabla--encabezado {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  /* Las firmas se quedan con el formato. Si el bloque no se puede partir
+     y tampoco cabe, el navegador lo manda entero a la hoja siguiente. */
+  body.imprimiendo-formato .mtre045-preview__firmas {
+    break-inside: auto;
+    page-break-inside: auto;
+    break-before: avoid;
+    page-break-before: avoid;
   }
 
   body.imprimiendo-formato .mtre045-preview__tabla--cols3 tr,

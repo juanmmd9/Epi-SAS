@@ -1,12 +1,41 @@
 const ID_FORMATO = "mtre045-formato-impresion";
 
+// Carta menos el margen que Chrome usa con "Predeterminados" y con
+// encabezado y pie activos. Si se mide la hoja completa, las firmas
+// no caben y, como el bloque no se parte, pasan solas a la página 2.
+const ANCHO_IMPRESION_PX = 7.4 * 96;
+const ALTO_IMPRESION_PX = 8.6 * 96;
+
+function ajustarMtre045AUnaHoja(hoja: HTMLElement): void {
+  hoja.style.setProperty("zoom", "1", "important");
+  hoja.style.setProperty("width", `${ANCHO_IMPRESION_PX}px`, "important");
+  hoja.style.setProperty("max-width", "none", "important");
+  hoja.style.setProperty("height", "auto", "important");
+  const alto = hoja.scrollHeight;
+  if (alto <= ALTO_IMPRESION_PX - 8) return;
+  const escala = (ALTO_IMPRESION_PX - 8) / alto;
+  hoja.style.setProperty("zoom", escala.toFixed(3), "important");
+  hoja.style.setProperty("width", `${ANCHO_IMPRESION_PX / escala}px`, "important");
+}
+
+function limpiarAjusteMtre045(hoja: HTMLElement | null): void {
+  if (!hoja) return;
+  hoja.style.removeProperty("zoom");
+  hoja.style.removeProperty("width");
+  hoja.style.removeProperty("max-width");
+  hoja.style.removeProperty("height");
+}
+
 function imprimirEnLaMismaVentana(): void {
+  const hoja = document.getElementById(ID_FORMATO);
   const limpiar = () => {
+    limpiarAjusteMtre045(hoja);
     document.body.classList.remove("imprimiendo-formato");
     window.removeEventListener("afterprint", limpiar);
   };
 
   document.body.classList.add("imprimiendo-formato");
+  if (hoja) ajustarMtre045AUnaHoja(hoja);
   window.addEventListener("afterprint", limpiar);
   window.setTimeout(limpiar, 60_000);
   window.print();
@@ -45,7 +74,7 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
   const esMtre045 = idFormato === ID_FORMATO;
   extra.textContent = esMtre045
     ? `
-    @page { size: letter portrait; margin: 6mm; }
+    @page { size: letter portrait; margin: 12mm 10mm; }
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #111 !important; }
     #${idSeguro}, #${idSeguro} * { visibility: visible !important; }
     #${idSeguro} {
@@ -54,7 +83,6 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
       color: #111 !important;
       max-height: none !important;
       overflow: visible !important;
-      width: 100% !important;
     }
   `
     : `
@@ -79,28 +107,13 @@ export function imprimirFormatoHtml(idFormato = ID_FORMATO): void {
   doc.body.appendChild(nodo.cloneNode(true));
 
   let yaImprimio = false;
-  const ajustarAUnaHoja = () => {
-    if (!esMtre045) return;
-    const hoja = doc.getElementById(idSeguro);
-    if (!hoja) return;
-    hoja.style.setProperty("zoom", "1");
-    // Carta menos 6 mm de margen por lado. El ancho se fija al de la hoja
-    // impresa para medir el alto real (el de la ventana engaña el salto de línea).
-    const margen = (12 / 25.4) * 96;
-    const anchoUtil = 8.5 * 96 - margen;
-    const altoUtil = 11 * 96 - margen;
-    hoja.style.width = `${anchoUtil}px`;
-    const alto = hoja.scrollHeight;
-    if (alto > altoUtil - 6) {
-      const escala = Math.max(0.58, (altoUtil - 6) / alto);
-      hoja.style.width = `${anchoUtil / escala}px`;
-      hoja.style.setProperty("zoom", escala.toFixed(3));
-    }
-  };
   const lanzar = () => {
     if (yaImprimio) return;
     yaImprimio = true;
-    ajustarAUnaHoja();
+    if (esMtre045) {
+      const hoja = doc.getElementById(idSeguro);
+      if (hoja) ajustarMtre045AUnaHoja(hoja);
+    }
     ventana.focus();
     ventana.print();
   };
