@@ -28,7 +28,8 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const TIMEOUT_SESION_MS = 20_000;
+const TIMEOUT_SESION_MS = 8_000;
+const TIMEOUT_PERFIL_MS = 10_000;
 
 function esFalloPasajero(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error ?? "");
@@ -122,6 +123,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCargando(false);
     }
 
+    const soltarPantalla = () => {
+      if (!activo || inicioListo.current) return;
+      inicioListo.current = true;
+      setCargando(false);
+      if (!perfilRef.current) {
+        setErrorPerfil(
+          (prev) =>
+            prev ??
+            "Supabase está lento o recuperándose. Puedes reintentar o volver a iniciar sesión.",
+        );
+      }
+    };
+    const tope = window.setTimeout(soltarPantalla, 12_000);
+
     void withTimeout(supabase.auth.getSession(), TIMEOUT_SESION_MS, "Sesión no respondió a tiempo")
       .then(({ data }) => {
         if (!activo) return;
@@ -130,7 +145,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (data.session?.user.id) {
           const userId = data.session.user.id;
           window.setTimeout(() => {
-            void cargarPerfil(userId).finally(() => {
+            void withTimeout(
+              cargarPerfil(userId),
+              TIMEOUT_PERFIL_MS,
+              "Perfil no respondió a tiempo",
+            )
+              .catch(() => {
+                if (!perfilRef.current) {
+                  setErrorPerfil(
+                    "Supabase está lento o recuperándose. Puedes reintentar o volver a iniciar sesión.",
+                  );
+                }
+              })
+              .finally(() => {
               if (activo) {
                 inicioListo.current = true;
                 setCargando(false);
@@ -143,12 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {
-        if (!activo) return;
-        inicioListo.current = true;
-        setCargando(false);
-        setErrorPerfil(
-          "Supabase está lento o recuperándose. Espera un minuto y recarga, o vuelve a iniciar sesión.",
-        );
+        soltarPantalla();
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nuevaSession) => {
@@ -240,6 +262,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       activo = false;
+      window.clearTimeout(tope);
       listener.subscription.unsubscribe();
     };
   }, [aplicarSesion, cargarPerfil]);

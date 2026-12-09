@@ -59,14 +59,10 @@ function RequireAuth() {
     return <Outlet />;
   }
 
-  if (cargando || reintentando) {
+  if (cargando && !errorPerfil) {
     return (
       <CargaPantalla
-        mensaje={
-          errorPerfil
-            ? errorPerfil
-            : "Verificando sesión… Si tarda más de 15 s, Supabase puede estar recuperándose."
-        }
+        mensaje="Verificando sesión…"
         pantallaCompleta
       />
     );
@@ -89,8 +85,13 @@ function RequireAuth() {
             <strong>admin</strong>, <strong>operador</strong> o <strong>consulta</strong>.
           </p>
         )}
-        <button type="button" className="btn btn--primario" onClick={() => void reintentar()}>
-          Reintentar
+        <button
+          type="button"
+          className="btn btn--primario"
+          disabled={reintentando}
+          onClick={() => void reintentar()}
+        >
+          {reintentando ? "Reintentando…" : "Reintentar"}
         </button>
         <button type="button" className="btn" onClick={() => void manejarCerrarSesion()}>
           Cerrar sesión
