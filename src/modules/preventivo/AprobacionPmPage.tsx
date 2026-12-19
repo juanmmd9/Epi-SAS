@@ -157,10 +157,7 @@ function AprobacionPmPage() {
     );
     setNoAprobo(mtre?.noAprobo ?? "");
     const guardado = (mtre?.responsableVerificacion ?? "").trim();
-    const esElArea = Boolean(guardado) && coincideArea(guardado, registro.area);
-    setNombreFirmante(
-      !guardado || esElArea ? perfil?.nombre || perfil?.usuario || "" : guardado,
-    );
+    setNombreFirmante(guardado || perfil?.nombre || perfil?.usuario || "");
     setRegistroParaFirmar(registro);
   }
 

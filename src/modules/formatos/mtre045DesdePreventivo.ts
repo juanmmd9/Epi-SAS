@@ -1,5 +1,4 @@
 import type { HojaVida } from "../hojas/types";
-import { coincideArea } from "../../lib/areas";
 import { nombresPersonalEnRegistro, idsDesdeRegistroPreventivo } from "../personal/personalVinculo";
 import type { Persona } from "../personal/types";
 import type { RegistroPreventivo } from "../preventivo/types";
@@ -194,7 +193,7 @@ export function datosRehaceFormato(registro: RegistroPreventivo): RegistroPreven
   };
 }
 
-/** Si el formato viejo guardó el área como firmante, usa el nombre de quien aprobó. */
+/** Conserva el nombre de verificación que se escribió al firmar. */
 export function mtre045ParaImprimir(registro: RegistroPreventivo): Mtre045Datos | null {
   const rehecho = datosRehaceFormato(registro);
   const base = rehecho?.mtre045 ?? registro.datos.mtre045;
@@ -207,13 +206,9 @@ function completarFirmaVerificacion(
   registro: RegistroPreventivo,
   datos: Mtre045Datos,
 ): Mtre045Datos {
-  const area = (datos.area || registro.area || "").trim();
   const guardado = (datos.responsableVerificacion || "").trim();
   const nombreAprobador = (registro.datos.aprobadoPorNombre || "").trim();
-  const verificador =
-    nombreAprobador && (!guardado || coincideArea(guardado, area))
-      ? nombreAprobador
-      : guardado;
+  const verificador = guardado || nombreAprobador;
   const firma = datos.firmaVerificacion || registro.datos.firmaAprobacion;
   return {
     ...datos,
